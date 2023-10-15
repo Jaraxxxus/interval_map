@@ -1,81 +1,66 @@
 #pragma once
+
+#include <cstddef>
+#include <iterator>
 #include <map>
 
 template <typename K, typename V>
 class interval_map {
-private:
     std::map<K, V> m_map;
     V m_valBegin;
-    K maxKeyEnd = std::numeric_limits<K>::min();
-
-    V const& get(K const& key) const {
-        if (key >= maxKeyEnd) {
-            return m_valBegin;
-        }
-        auto it = m_map.upper_bound(key);
-        if (it != m_map.begin()) {
-            return (--it)->second;
-        }
-        return m_valBegin;
-    }
 
 public:
-    interval_map(V const& val) : m_valBegin(val) {
-        m_map[std::numeric_limits<K>::min()] = val;
-        m_map[std::numeric_limits<K>::max()] = val;
-    }
+    interval_map(V const& val) : m_valBegin(val) {}
 
     V const& operator[](K const& key) const {
-        return get(key);
+        auto after = m_map.upper_bound(key);
+        return after == m_map.begin() ? m_valBegin : std::prev(after)->second;
     }
 
     void assign(K const& keyBegin, K const& keyEnd, V const& val) {
         if (!(keyBegin < keyEnd)) {
-            return; // Do nothing for an empty interval
+            return;
         }
 
-        if (keyEnd > maxKeyEnd) {
-            maxKeyEnd = keyEnd;
-        }
-
-        // Check if there is an interval that starts between the beginning and end of this interval and ends after keyEnd
-        auto itEnd = m_map.lower_bound(keyEnd);
-        auto itBegin = m_map.upper_bound(keyBegin);
-        auto curInt = std::prev(itEnd);
-        if (curInt->first >= keyBegin) {
-            auto curVal = curInt->second;
-            m_map.erase(curInt);
-            if (curVal != val) {
-                m_map[keyEnd] = curVal;
+        auto end = m_map.lower_bound(keyEnd);
+        auto first = end;
+        while (first != m_map.begin()) {
+            auto previous = std::prev(first);
+            if (previous->first < keyBegin) {
+                break;
             }
-        }
-        else {
-            // Check if there is an interval that starts before keyBegin and ends after keyEnd; if yes, split it into two parts
-            itEnd = m_map.upper_bound(keyEnd);
-            itBegin = m_map.upper_bound(keyBegin);
-            itBegin = std::prev(itBegin);
-            // If trying to insert into an interval with the same value, no changes are required
-            if (itBegin != m_map.end()) {
-                auto curVal = itBegin->second;
-                if (curVal == val)
-                    return;
-            }
-            if (itBegin == --itEnd && itBegin != m_map.end()) {
-                m_map[keyEnd] = itBegin->second;
-            }
+            first = previous;
         }
 
-        // Update the values of itEnd and itBegin after each possible element removal
-        itEnd = m_map.lower_bound(keyEnd);
-        itBegin = m_map.lower_bound(keyBegin);
-        // Remove old values within the interval
-        m_map.erase(itBegin, itEnd);
+        const bool hasEnd = end != m_map.end() && !(keyEnd < end->first);
+        const V& beforeBegin = first == m_map.begin() ? m_valBegin : std::prev(first)->second;
+        const V& afterEnd = hasEnd ? end->second
+            : end == m_map.begin() ? m_valBegin : std::prev(end)->second;
+        const bool changesAtEnd = !(val == afterEnd);
 
-        // Insert the new value into the interval
-        m_map[keyBegin] = val;
+        // Prepare the new nodes before erasing any values the arguments can refer to.
+        std::map<K, V> boundaries;
+        if (!(beforeBegin == val)) {
+            boundaries.emplace_hint(boundaries.end(), keyBegin, val);
+        }
+        if (!hasEnd && changesAtEnd) {
+            boundaries.emplace_hint(boundaries.end(), keyEnd, afterEnd);
+        }
+
+        if (hasEnd && !changesAtEnd) {
+            ++end;
+        }
+        while (first != end) {
+            first = m_map.erase(first);
+        }
+
+        // Insert right to left so each node goes immediately before its hint.
+        while (!boundaries.empty()) {
+            end = m_map.insert(end, boundaries.extract(std::prev(boundaries.end())));
+        }
     }
 
-    size_t size() const {
+    std::size_t size() const {
         return m_map.size();
     }
 };

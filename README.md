@@ -9,9 +9,9 @@ Example: Let M be an instance of interval_map<int, char> where
 M.m_valBegin == 'A', M.m_map == { (1, 'B'), (3, 'A') }, Then M represents the mapping
 
     ...
-    2 -> 'A'
-    1 -> 'A'
-    0 -> 'A'
+    -2 -> 'A'
+    -1 -> 'A'
+     0 -> 'A'
     1 -> 'B'
     2 -> 'B'
     3 -> 'A'
@@ -44,3 +44,13 @@ In addition:
     You should not take longer than 9 hours, but you may of course be faster. Do not rush, we would not give you this assignment if it were trivial.
 
 When you are done, please complete the form and click Compile. You can improve and compile solutions as often as you like.
+
+## Build and run the tests
+
+Install a C++17 compiler, CMake 3.20 or newer, and GoogleTest.
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
